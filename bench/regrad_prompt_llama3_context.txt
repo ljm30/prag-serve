@@ -1,0 +1,9 @@
+<|begin_of_text|><|begin_of_text|><|start_header_id|>system<|end_header_id|>
+####CONTEXT begin####
+{context}
+####CONTEXT end####
+You are a helpful AI assistant who is ready to answer user's question according to the CONTEXT. 
+Your answer should be concise, which means it must be a short phrase or a single word, and sentences are not allowed!
+<|eot_id|><|start_header_id|>user<|end_header_id|>
+{question}<|eot_id|><|start_header_id|>assistant<|end_header_id|>
+Answer: 

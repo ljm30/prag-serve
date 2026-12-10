@@ -1,0 +1,37 @@
+[project]
+name = "prag-serve"
+version = "0.1.0"
+description = "Parametric RAG: build per-document LoRA libraries and serve them on common inference engines"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "torch",
+    "transformers>=4.45",
+    "accelerate",  # device_map: one model over several GPUs
+    "safetensors",
+    "bm25s",
+]
+
+[project.optional-dependencies]
+vllm = ["vllm>=0.10.2; sys_platform == 'linux'"]
+sglang = ["sglang>=0.5.10; sys_platform == 'linux'"]
+server = ["fastapi", "uvicorn"]
+dev = ["pytest"]
+
+[project.scripts]
+prag = "prag_serve.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv]
+environments = [
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+]
+# Dev/server lock only (not package metadata): the server driver supports CUDA 12.8;
+# vLLM >= 0.20 and SGLang >= 0.5.11 ship CUDA 13 builds.
+constraint-dependencies = ["vllm<0.20", "sglang<0.5.11"]
+# vLLM and SGLang pin different torch versions; install each into its own environment.
+conflicts = [[{ extra = "vllm" }, { extra = "sglang" }]]
