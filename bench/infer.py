@@ -1,8 +1,10 @@
 """Inference benchmark: engine x mode x top-k x concurrency on the HotpotQA set.
 
 Each configuration answers all questions with `concurrency` client threads and records
-per-request latency (LoRA preparation + generation), throughput, and F1. Each (mode, k) is warmed
-up first; adapters are reset between configurations so each starts with a cold LoRA cache.
+per-request latency (LoRA preparation + generation), throughput, token counts, and F1. Output tokens
+are counted by re-tokenizing the answer text (the stop string and EOS are not counted). Each
+(mode, k) is warmed up first; adapters are reset between configurations so each starts with a cold
+LoRA cache. Answers go to predictions.jsonl.
 """
 
 import argparse
@@ -86,12 +88,20 @@ def main():
                 results = run_all(backend, jobs, c, lib.max_new_tokens, lib.stop)
                 wall = time.perf_counter() - start
                 lat = [x for x, _ in results]
-                score = sum(f1(answer_of(text, lib.meta), j[0]["answers"]) for j, (_, text) in zip(jobs, results))
+                scores = [f1(answer_of(text, lib.meta), j[0]["answers"]) for j, (_, text) in zip(jobs, results)]
+                n_in = [len(j[1]) for j in jobs]
+                n_out = [len(backend.tokenizer.encode(text, add_special_tokens=False)) for _, text in results]
                 row = {
                     "engine": args.engine, "mode": mode, "k": k, "concurrency": c, "n": len(jobs),
-                    "f1": 100 * score / len(jobs), "throughput_qps": len(jobs) / wall, "wall_s": wall,
+                    "f1": 100 * sum(scores) / len(jobs), "throughput_qps": len(jobs) / wall, "wall_s": wall,
                     "latency_p50_s": statistics.median(lat), "latency_p95_s": pct(lat, 0.95),
+                    "prompt_tokens_mean": statistics.mean(n_in), "output_tokens_mean": statistics.mean(n_out),
+                    "output_tokens_per_s": sum(n_out) / wall, "total_tokens_per_s": (sum(n_in) + sum(n_out)) / wall,
                 }
+                with open(out / "predictions.jsonl", "a") as f:
+                    for j, (x, text), s, n in zip(jobs, results, scores, n_out):
+                        f.write(json.dumps({"mode": mode, "k": k, "concurrency": c, "qid": j[0]["qid"],
+                                            "latency_s": x, "output_tokens": n, "f1": s, "text": text}) + "\n")
                 print(json.dumps(row), flush=True)
                 with open(out / "results.jsonl", "a") as f:
                     f.write(json.dumps(row) + "\n")
